@@ -24,7 +24,9 @@ test("server-renders the unified 财富公式 experience", async () => {
   assert.match(html, /大道至简/);
   assert.match(html, /财富计算器/);
   assert.match(html, /人生路径压力测试/);
-  assert.match(html, /资产配置决定预期回报/);
+  assert.match(html, /资产配置/);
+  assert.match(html, /希望财务自由的年龄/);
+  assert.match(html, /全部现金/);
   assert.match(html, /4% 法则/);
   assert.match(html, /教育用途/);
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape|react-loading-skeleton/i);
@@ -41,8 +43,13 @@ test("keeps the calculator model and accessibility contracts in source", async (
   assert.match(page, /runSimulation\(seed,/);
   assert.match(page, /projectWealth\(investmentMode,/);
   assert.match(page, /Math\.pow\(position \/ 1000, 2\.35\)/);
-  assert.match(page, /背后的规则和建议/);
+  assert.doesNotMatch(page, /背后的规则和建议/);
   assert.match(page, /<details className="formula">/);
+  assert.doesNotMatch(page, /className="config-details" open/);
+  assert.match(page, /className="bar-tooltip"/);
+  assert.match(page, /单位：\{axisUnit\}/);
+  assert.match(page, /现金 0%\/0% 波动/);
+  assert.match(layout, /G-7DH4H5N1Y9/);
   assert.match(layout, /lang="zh-CN"/);
   assert.match(layout, /\/og\.png/);
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);
