@@ -27,6 +27,8 @@ test("server-renders the unified 财富公式 experience", async () => {
   assert.match(html, /资产配置/);
   assert.match(html, /希望财务自由的年龄/);
   assert.match(html, /全部现金/);
+  assert.match(html, /1694377957@qq\.com/);
+  assert.match(html, /github\.com\/JerryChen-McGill/);
   assert.match(html, /4% 法则/);
   assert.match(html, /教育用途/);
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape|react-loading-skeleton/i);
@@ -49,6 +51,7 @@ test("keeps the calculator model and accessibility contracts in source", async (
   assert.match(page, /className="bar-tooltip"/);
   assert.match(page, /单位：\{axisUnit\}/);
   assert.match(page, /现金 0%\/0% 波动/);
+  assert.ok(page.indexOf('<summary><span>投入方式</span>') < page.indexOf('<summary><span>起投资金</span>'));
   assert.match(layout, /G-7DH4H5N1Y9/);
   assert.match(layout, /lang="zh-CN"/);
   assert.match(layout, /\/og\.png/);

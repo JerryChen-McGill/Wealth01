@@ -276,11 +276,6 @@ export default function Home() {
           </details>
 
           <details className="config-details">
-            <summary><span>起投资金</span><b>{formatMoney(initial, currency)}</b></summary>
-            <div className="details-body"><SliderField label="当前可用于长期投资的资金" value={initial} min={0} max={1000000} step={10000} suffix={currency === "CNY" ? "元" : "美元"} onChange={setInitial} /></div>
-          </details>
-
-          <details className="config-details">
             <summary><span>投入方式</span><b>{investmentMode === "auto" ? "自动定投" : investmentMode === "manual" ? "看行情投资" : "一次性投入"}</b></summary>
             <div className="details-body">
               <div className="choice-row">
@@ -291,6 +286,11 @@ export default function Home() {
               </div>
               <p className="mode-note">{investmentMode === "auto" ? "按固定周期投入，使用标准期末定投模型。" : investmentMode === "manual" ? "模型按年度不规则投入，并计入等待行情造成的现金拖累。" : "只让起投资金复利增长，不再追加本金。"}</p>
             </div>
+          </details>
+
+          <details className="config-details">
+            <summary><span>起投资金</span><b>{formatMoney(initial, currency)}</b></summary>
+            <div className="details-body"><SliderField label="当前可用于长期投资的资金" value={initial} min={0} max={1000000} step={10000} suffix={currency === "CNY" ? "元" : "美元"} onChange={setInitial} /></div>
           </details>
 
           {investmentMode === "auto" && <details className="config-details">
@@ -413,7 +413,12 @@ export default function Home() {
       <section className="closing"><p className="eyebrow">最重要的公式，不写在纸上</p><h2>懂得够多之后，<br />依然选择简单。</h2><p>留好应急金，提高储蓄率，广泛分散，持续投入，给时间以时间。</p><a href="#top">回到财富计算器 ↑</a></section>
 
       <section className="sources" id="sources"><details><summary><span>内容依据与风险说明</span><b>展开阅读 +</b></summary><div><p>本站以硅谷居士《财富捷径》的投资框架为主要参考，并进行面向新手的原创整理与交互化表达。重点参考：理财笔记 #0、#2–4、#7、#10–11、#15、#37、#40、#55、#73–74、#80、#85、#87、#89、#94，以及“标普500的历史回报率到底有多恐怖？”“什么是4%取钱法则？”等文章。</p><p>本站仅用于投资知识教育。所有收益、波动、失败概率和历史数据都是示意或过往观察，不代表未来表现，也不构成针对任何人的投资建议。投资可能亏损；作出决定前，请结合自己的现金流、期限、税务环境和风险承受能力。</p></div></details></section>
-      <footer><a className="brand" href="#top"><span>W</span> 财富公式</a><p>一个公式，读懂一生投资。</p><small>© 2026 · 教育用途 · 数据仅在当前页面计算</small></footer>
+      <footer>
+        <a className="brand" href="#top"><span>W</span> 财富公式</a>
+        <p>一个公式，读懂一生投资。</p>
+        <div className="footer-contact"><a href="mailto:1694377957@qq.com">1694377957@qq.com</a><a href="https://github.com/JerryChen-McGill" target="_blank" rel="noreferrer">GitHub · JerryChen-McGill ↗</a></div>
+        <small>© 2026 · 教育用途 · 数据仅在当前页面计算</small>
+      </footer>
     </main>
   );
 }
