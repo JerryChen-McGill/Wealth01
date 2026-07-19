@@ -15,7 +15,7 @@ async function render() {
   );
 }
 
-test("server-renders the finished 财富公式 experience", async () => {
+test("server-renders the unified 财富公式 experience", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
@@ -23,7 +23,9 @@ test("server-renders the finished 财富公式 experience", async () => {
   assert.match(html, /财富公式/);
   assert.match(html, /大道至简/);
   assert.match(html, /财富计算器/);
-  assert.match(html, /人生投资模拟/);
+  assert.match(html, /人生路径压力测试/);
+  assert.match(html, /资产配置决定预期回报/);
+  assert.match(html, /4% 法则/);
   assert.match(html, /教育用途/);
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape|react-loading-skeleton/i);
 });
@@ -36,7 +38,11 @@ test("keeps the calculator model and accessibility contracts in source", async (
   assert.match(page, /initial \+ contribution \* n/);
   assert.match(page, /aria-label=\{label\}/);
   assert.match(page, /aria-live="polite"/);
-  assert.match(page, /runSimulation\(seed, profile, choices\)/);
+  assert.match(page, /runSimulation\(seed,/);
+  assert.match(page, /projectWealth\(investmentMode,/);
+  assert.match(page, /Math\.pow\(position \/ 1000, 2\.35\)/);
+  assert.match(page, /背后的规则和建议/);
+  assert.match(page, /<details className="formula">/);
   assert.match(layout, /lang="zh-CN"/);
   assert.match(layout, /\/og\.png/);
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);

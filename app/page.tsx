@@ -3,7 +3,9 @@
 import { useMemo, useState } from "react";
 
 type Currency = "CNY" | "USD";
-type FocusKey = "years" | "initial" | "frequency" | "contribution" | "return";
+type FocusKey = "years" | "initial" | "frequency" | "contribution" | "return" | "freedom";
+type InvestmentMode = "auto" | "manual" | "lump";
+type CrashChoice = "hold" | "buy" | "sell";
 
 const frequencies = [
   { label: "每年", short: "年", periods: 1 },
@@ -12,12 +14,30 @@ const frequencies = [
   { label: "每周", short: "周", periods: 52 },
 ];
 
-const lessons: Record<FocusKey, { index: string; title: string; body: string; link: string }> = {
-  years: { index: "01 · 时间", title: "市场里的时间，比进场的时机更重要", body: "复利需要的不是聪明，而是不被打断。按 72 法则，10% 的增长率大约每 7.2 年翻一倍；越早开始，后面的每一年越有力量。", link: "#lesson-time" },
-  initial: { index: "02 · 起点", title: "起投资金不是门槛，是第一颗雪球", body: "先留出 6–12 个月必要开支作为应急金，再让闲钱尽早进入长期计划。一次性投入越早，复利工作的时间越长。", link: "#lesson-cash" },
-  frequency: { index: "03 · 纪律", title: "频率的价值，在于建立系统", body: "书中比较显示，每月定投已足够平滑成本；更高频率未必提高收益，反而可能增加交易与注意力成本。", link: "#lesson-discipline" },
-  contribution: { index: "04 · 现金流", title: "每次多投一点，是把今天的选择送给未来", body: "定投额背后是储蓄率。重复消费的真正成本，还包括这笔钱未来可能产生的复利；先付给未来的自己，再安排当下消费。", link: "#lesson-cash" },
-  return: { index: "05 · 回报", title: "更高的预期回报，必须由风险来支付", body: "现金稳定但难以跑赢长期目标；宽基指数分散单一公司的失败风险。收益率不是承诺，资产配置和能否承受回撤同样重要。", link: "#lesson-return" },
+const assetClasses = [
+  { name: "现金", example: "存款与货币工具", mu: 3, sigma: 1, color: "#b7b09f" },
+  { name: "债券", example: "高质量债券组合", mu: 5, sigma: 6, color: "#789287" },
+  { name: "宽基指数", example: "如标普 500", mu: 10, sigma: 18, color: "#2f6b59" },
+  { name: "成长指数", example: "如纳斯达克 100", mu: 12, sigma: 25, color: "#c99443" },
+  { name: "个股", example: "风险高度集中", mu: 10, sigma: 45, color: "#a34d3c" },
+];
+
+const allocationPresets = {
+  steady: { label: "稳健平衡", note: "现金 10% · 债券 40% · 宽基 50%", weights: [10, 40, 50, 0, 0] },
+  core: { label: "宽基为核", note: "现金 5% · 债券 15% · 宽基 80%", weights: [5, 15, 80, 0, 0] },
+  growth: { label: "成长倾斜", note: "宽基 50% · 成长 50%", weights: [0, 0, 50, 50, 0] },
+  diy: { label: "自己配比", note: "拖动五类资产，合计始终为 100%", weights: null },
+} as const;
+
+type PresetKey = keyof typeof allocationPresets;
+
+const lessons: Record<FocusKey, { title: string; body: string; link: string }> = {
+  years: { title: "市场里的时间，比进场的时机更重要", body: "复利需要的不是聪明，而是不被打断。按 72 法则，10% 的增长率大约每 7.2 年翻一倍；越早开始，后面的每一年越有力量。", link: "#lesson-time" },
+  initial: { title: "先守住安全垫，再让闲钱尽早工作", body: "起投资金不是门槛。先留出足够应急金，剩余的长期资金越早进入计划，承担的机会成本越低。", link: "#lesson-cash" },
+  frequency: { title: "频率的价值，在于建立可持续的系统", body: "月投通常已经足够。更高频率未必显著提高回报，反而可能增加交易、注意力与情绪成本。", link: "#lesson-discipline" },
+  contribution: { title: "储蓄率决定进入公式的现金流", body: "定投额来自收入与消费之间的差。先把储蓄自动化，再安排消费，比依赖每个月的意志力更可靠。", link: "#lesson-cash" },
+  return: { title: "收益率背后是资产配置，而不是愿望", body: "现金、债券、宽基指数与集中持股承担不同风险。预期回报越高，通常越需要承受更深回撤；能长期持有的配置才有意义。", link: "#lesson-allocation" },
+  freedom: { title: "自由数字来自支出，不来自攀比", body: "4% 法则把年支出转成约 25 倍资产的规划起点。降低长期必要支出，会同时降低目标并提高储蓄能力。", link: "#lesson-freedom" },
 };
 
 function futureValue(initial: number, contribution: number, years: number, periods: number, annualRate: number) {
@@ -26,6 +46,14 @@ function futureValue(initial: number, contribution: number, years: number, perio
   const i = Math.pow(1 + annualRate, 1 / periods) - 1;
   if (Math.abs(i) < 1e-10) return initial + contribution * n;
   return initial * Math.pow(1 + i, n) + contribution * ((Math.pow(1 + i, n) - 1) / i);
+}
+
+function projectWealth(mode: InvestmentMode, initial: number, contribution: number, years: number, periods: number, annualRate: number, manualAnnual: number) {
+  if (mode === "lump") return initial * Math.pow(1 + annualRate, years);
+  if (mode === "auto") return futureValue(initial, contribution, years, periods, annualRate);
+  let wealth = initial;
+  for (let year = 0; year < years; year++) wealth = wealth * (1 + annualRate) + manualAnnual * 0.82;
+  return wealth;
 }
 
 function formatMoney(value: number, currency: Currency, compact = false) {
@@ -37,18 +65,18 @@ function formatMoney(value: number, currency: Currency, compact = false) {
   }).format(Number.isFinite(value) ? value : 0);
 }
 
-function SliderField({ label, value, min, max, step, suffix, onChange, onFocus }: { label: string; value: number; min: number; max: number; step: number; suffix: string; onChange: (value: number) => void; onFocus: () => void }) {
-  const progress = ((value - min) / (max - min)) * 100;
+function SliderField({ label, value, min, max, step, suffix, onChange, onFocus, disabled = false }: { label: string; value: number; min: number; max: number; step: number; suffix: string; onChange: (value: number) => void; onFocus: () => void; disabled?: boolean }) {
+  const progress = ((value - min) / Math.max(max - min, 1)) * 100;
   return (
-    <div className="slider-field" onFocus={onFocus} onPointerDown={onFocus}>
+    <div className={`slider-field${disabled ? " is-disabled" : ""}`} onFocus={onFocus} onPointerDown={onFocus}>
       <div className="slider-head">
         <label>{label}</label>
         <div className="number-box">
-          <input aria-label={`${label}精确数值`} type="number" min={min} max={max} step={step} value={value} onChange={(e) => onChange(Math.min(max, Math.max(min, Number(e.target.value))))} />
+          <input aria-label={`${label}精确数值`} type="number" min={min} max={max} step={step} value={value} disabled={disabled} onChange={(event) => onChange(Math.min(max, Math.max(min, Number(event.target.value))))} />
           <span>{suffix}</span>
         </div>
       </div>
-      <input className="range" aria-label={label} type="range" min={min} max={max} step={step} value={value} style={{ "--range-progress": `${progress}%` } as React.CSSProperties} onChange={(e) => onChange(Number(e.target.value))} />
+      <input className="range" aria-label={label} type="range" min={min} max={max} step={step} value={value} disabled={disabled} style={{ "--range-progress": `${progress}%` } as React.CSSProperties} onChange={(event) => onChange(Number(event.target.value))} />
       <div className="range-scale"><span>{min}</span><span>{max}</span></div>
     </div>
   );
@@ -67,67 +95,41 @@ function normal(random: () => number) {
   return Math.sqrt(-2 * Math.log(Math.max(random(), 1e-8))) * Math.cos(2 * Math.PI * random());
 }
 
-const allocations = {
-  balanced: { label: "稳健平衡", weights: [0.1, 0.3, 0.6, 0, 0], note: "60% 宽基 + 30% 债券" },
-  index: { label: "宽基为核", weights: [0.1, 0.1, 0.8, 0, 0], note: "80% 宽基，分散持有" },
-  growth: { label: "成长倾斜", weights: [0.05, 0.05, 0.35, 0.55, 0], note: "加入科技指数，波动更大" },
-  single: { label: "集中个股", weights: [0.05, 0, 0.2, 0, 0.75], note: "失败风险集中在少数公司" },
-};
-
-type AllocationKey = keyof typeof allocations;
-
-function runSimulation(seed: number, profile: { age: number; endAge: number; assets: number; monthlyIncome: number; savings: number; emergency: number }, choices: { saving: "steady" | "stretch"; auto: "auto" | "manual"; allocation: AllocationKey; crash: "hold" | "buy" | "sell"; lifestyle: "bank" | "spend" }) {
-  const years = Math.max(1, profile.endAge - profile.age);
+function runSimulation(seed: number, params: { years: number; initial: number; annualContribution: number; mode: InvestmentMode; weights: number[]; annualSpend: number; inflation: number; emergency: number; crash: CrashChoice }) {
   const values: number[] = [];
   const drawdowns: number[] = [];
   let successes = 0;
-  const assets = [
-    { mu: 0.03, sigma: 0.01 },
-    { mu: 0.05, sigma: 0.06 },
-    { mu: 0.1, sigma: 0.18 },
-    { mu: 0.12, sigma: 0.25 },
-    { mu: 0.1, sigma: 0.45 },
-  ];
-  const extraSaving = choices.saving === "stretch" ? 0.1 : 0;
-  const lifestyleShift = choices.lifestyle === "bank" ? 0.05 : -0.05;
-  const savingRate = Math.max(0.05, Math.min(0.85, profile.savings / 100 + extraSaving + lifestyleShift));
-  const weights = allocations[choices.allocation].weights;
   for (let path = 0; path < 1000; path++) {
     const random = mulberry32(seed + path * 7919);
-    let wealth = profile.assets;
-    let peak = wealth;
+    let wealth = params.initial;
+    let peak = Math.max(wealth, 1);
     let maxDrawdown = 0;
-    let income = profile.monthlyIncome * 12;
-    for (let year = 0; year < years; year++) {
+    for (let year = 0; year < params.years; year++) {
       const marketShock = normal(random);
       let portfolioReturn = 0;
-      assets.forEach((asset, index) => {
-        let annual = asset.mu + asset.sigma * (index >= 2 ? 0.72 * marketShock + 0.28 * normal(random) : normal(random));
+      assetClasses.forEach((asset, index) => {
+        let annual = asset.mu / 100 + asset.sigma / 100 * (index >= 2 ? 0.72 * marketShock + 0.28 * normal(random) : normal(random));
         if (index === 4 && random() < 0.03) annual = -1;
-        portfolioReturn += weights[index] * Math.max(-1, Math.min(1.5, annual));
+        portfolioReturn += (params.weights[index] / 100) * Math.max(-1, Math.min(1.5, annual));
       });
-      let annualContribution = income * savingRate * (choices.auto === "auto" ? 1 : 0.86);
+      let contribution = params.mode === "lump" ? 0 : params.annualContribution * (params.mode === "manual" ? 0.82 : 1);
       if (portfolioReturn < -0.15) {
-        if (choices.crash === "buy") annualContribution *= 1.25;
-        if (choices.crash === "sell") portfolioReturn -= 0.08;
+        if (params.crash === "buy" && params.mode !== "lump") contribution *= 1.18;
+        if (params.crash === "sell") portfolioReturn -= 0.09;
       }
-      if (profile.emergency < 6 && random() < 0.08) {
-        wealth = Math.max(0, wealth - (income * (1 - savingRate) * 0.25));
-      }
-      wealth = Math.max(0, wealth * (1 + Math.max(-1, portfolioReturn)) + annualContribution);
+      if (params.emergency < 6 && random() < 0.09) wealth = Math.max(0, wealth - params.annualSpend * 0.28);
+      wealth = Math.max(0, wealth * (1 + Math.max(-1, portfolioReturn)) + contribution);
       peak = Math.max(peak, wealth);
-      if (peak > 0) maxDrawdown = Math.max(maxDrawdown, (peak - wealth) / peak);
-      income *= 1.03;
+      maxDrawdown = Math.max(maxDrawdown, (peak - wealth) / peak);
     }
-    const currentExpenses = profile.monthlyIncome * 12 * (1 - savingRate);
-    const target = currentExpenses * 25 * Math.pow(1.03, years);
+    const target = params.annualSpend * 25 * Math.pow(1 + params.inflation / 100, params.years);
     if (wealth >= target) successes++;
     values.push(wealth);
     drawdowns.push(maxDrawdown);
   }
   values.sort((a, b) => a - b);
   drawdowns.sort((a, b) => a - b);
-  return { low: values[99], median: values[499], high: values[899], success: successes / 10, drawdown: drawdowns[499] * 100, years, savingRate };
+  return { low: values[99], median: values[499], high: values[899], success: successes / 10, drawdown: drawdowns[499] * 100 };
 }
 
 const knowledge = [
@@ -142,54 +144,111 @@ const knowledge = [
 export default function Home() {
   const [currency, setCurrency] = useState<Currency>("CNY");
   const [years, setYears] = useState(30);
+  const [ageLock, setAgeLock] = useState(false);
+  const [currentAge, setCurrentAge] = useState(30);
+  const [endAge, setEndAge] = useState(60);
   const [initial, setInitial] = useState(100000);
+  const [investmentMode, setInvestmentMode] = useState<InvestmentMode>("auto");
   const [frequencyIndex, setFrequencyIndex] = useState(2);
   const [contribution, setContribution] = useState(5000);
-  const [annualReturn, setAnnualReturn] = useState(10);
+  const [monthlyIncome, setMonthlyIncome] = useState(15000);
+  const [savingsRate, setSavingsRate] = useState(30);
+  const [weights, setWeights] = useState([5, 15, 80, 0, 0]);
+  const [preset, setPreset] = useState<PresetKey>("core");
+  const [emergency, setEmergency] = useState(6);
+  const [crash, setCrash] = useState<CrashChoice>("hold");
   const [inflation, setInflation] = useState(3);
   const [fee, setFee] = useState(0.2);
   const [annualSpend, setAnnualSpend] = useState(120000);
   const [focus, setFocus] = useState<FocusKey>("years");
-  const [profile, setProfile] = useState({ age: 28, endAge: 65, assets: 100000, monthlyIncome: 15000, savings: 30, emergency: 6 });
-  const [choices, setChoices] = useState<{ saving: "steady" | "stretch"; auto: "auto" | "manual"; allocation: AllocationKey; crash: "hold" | "buy" | "sell"; lifestyle: "bank" | "spend" }>({ saving: "steady", auto: "auto", allocation: "index", crash: "hold", lifestyle: "bank" });
   const [seed, setSeed] = useState(20260718);
+
   const freq = frequencies[frequencyIndex];
+  const annualReturn = weights.reduce((sum, weight, index) => sum + (weight / 100) * assetClasses[index].mu, 0);
+  const weightedVolatility = weights.reduce((sum, weight, index) => sum + (weight / 100) * assetClasses[index].sigma, 0);
   const netRate = Math.max(-0.99, (annualReturn - fee) / 100);
-  const result = futureValue(initial, contribution, years, freq.periods, netRate);
-  const principal = initial + contribution * years * freq.periods;
+  const manualAnnual = monthlyIncome * 12 * savingsRate / 100;
+  const annualContribution = investmentMode === "auto" ? contribution * freq.periods : investmentMode === "manual" ? manualAnnual : 0;
+  const result = projectWealth(investmentMode, initial, contribution, years, freq.periods, netRate, manualAnnual);
+  const principal = investmentMode === "auto" ? initial + contribution * years * freq.periods : investmentMode === "manual" ? initial + manualAnnual * 0.82 * years : initial;
   const growth = result - principal;
   const realValue = result / Math.pow(1 + inflation / 100, years);
   const fireTarget = annualSpend * 25 * Math.pow(1 + inflation / 100, years);
+  const progress = Math.min(100, result / Math.max(fireTarget, 1) * 100);
+  const riskScore = Math.min(100, Math.max(4, Math.round(weightedVolatility * 2.15 + weights[4] * 0.35 + (investmentMode === "manual" ? 8 : 0) - emergency * 1.2)));
+  const riskLabel = riskScore < 28 ? "较低" : riskScore < 50 ? "适中" : riskScore < 72 ? "较高" : "很高";
+  const activeLesson = lessons[focus];
+
   const fireYear = useMemo(() => {
-    for (let y = 1; y <= 60; y++) {
-      const value = futureValue(initial, contribution, y, freq.periods, netRate);
-      const target = annualSpend * 25 * Math.pow(1 + inflation / 100, y);
-      if (value >= target) return y;
+    for (let year = 1; year <= 70; year++) {
+      const value = projectWealth(investmentMode, initial, contribution, year, freq.periods, netRate, manualAnnual);
+      const target = annualSpend * 25 * Math.pow(1 + inflation / 100, year);
+      if (value >= target) return year;
     }
     return null;
-  }, [initial, contribution, freq.periods, netRate, annualSpend, inflation]);
+  }, [investmentMode, initial, contribution, freq.periods, netRate, manualAnnual, annualSpend, inflation]);
+
   const chart = useMemo(() => {
-    const points = Array.from({ length: Math.min(years, 12) }, (_, index) => Math.round(((index + 1) / Math.min(years, 12)) * years));
-    const unique = [...new Set(points)];
-    const rows = unique.map((year) => {
-      const value = futureValue(initial, contribution, year, freq.periods, netRate);
-      const paid = initial + contribution * year * freq.periods;
+    const count = Math.min(years, 12);
+    const points = Array.from({ length: count }, (_, index) => Math.max(1, Math.round(((index + 1) / count) * years)));
+    const rows = [...new Set(points)].map((year) => {
+      const value = projectWealth(investmentMode, initial, contribution, year, freq.periods, netRate, manualAnnual);
+      const paid = investmentMode === "auto" ? initial + contribution * year * freq.periods : investmentMode === "manual" ? initial + manualAnnual * 0.82 * year : initial;
       return { year, value, paid };
     });
     const max = Math.max(...rows.map((row) => row.value), 1);
-    return rows.map((row) => ({ ...row, height: Math.max(5, (row.value / max) * 100), paidShare: Math.min(100, Math.max(0, (row.paid / Math.max(row.value, 1)) * 100)) }));
-  }, [years, initial, contribution, freq.periods, netRate]);
-  const simulation = useMemo(() => runSimulation(seed, profile, choices), [seed, profile, choices]);
-  const activeLesson = lessons[focus];
+    return rows.map((row) => ({ ...row, height: Math.max(5, row.value / max * 100), paidShare: Math.min(100, Math.max(0, row.paid / Math.max(row.value, 1) * 100)) }));
+  }, [years, investmentMode, initial, contribution, freq.periods, netRate, manualAnnual]);
 
-  const updateProfile = (key: keyof typeof profile, value: number) => setProfile((current) => ({ ...current, [key]: value }));
-  const updateAge = (value: number) => setProfile((current) => ({ ...current, age: value, endAge: current.endAge <= value ? 70 : current.endAge }));
+  const simulation = useMemo(() => runSimulation(seed, { years, initial, annualContribution, mode: investmentMode, weights, annualSpend, inflation, emergency, crash }), [seed, years, initial, annualContribution, investmentMode, weights, annualSpend, inflation, emergency, crash]);
+
+  const updateAges = (nextCurrent: number, nextEnd: number) => {
+    const current = Math.min(79, Math.max(18, nextCurrent));
+    const end = Math.min(90, Math.max(current + 1, nextEnd));
+    setCurrentAge(current);
+    setEndAge(end);
+    if (ageLock) setYears(end - current);
+  };
+
+  const toggleAgeLock = () => {
+    const next = !ageLock;
+    setAgeLock(next);
+    if (next) setYears(endAge - currentAge);
+  };
+
+  const applyPreset = (key: PresetKey) => {
+    setPreset(key);
+    const next = allocationPresets[key].weights;
+    if (next) setWeights([...next]);
+    setFocus("return");
+  };
+
+  const updateWeight = (index: number, nextValue: number) => {
+    setPreset("diy");
+    setWeights((current) => {
+      const clamped = Math.min(100, Math.max(0, nextValue));
+      const otherTotal = current.reduce((sum, value, i) => i === index ? sum : sum + value, 0);
+      const remaining = 100 - clamped;
+      const next = current.map((value, i) => {
+        if (i === index) return clamped;
+        return otherTotal > 0 ? Math.round(value / otherTotal * remaining) : Math.floor(remaining / 4);
+      });
+      const diff = 100 - next.reduce((sum, value) => sum + value, 0);
+      const adjustIndex = index === 0 ? 1 : 0;
+      next[adjustIndex] += diff;
+      return next;
+    });
+    setFocus("return");
+  };
+
+  const spendPosition = Math.round(Math.pow((annualSpend - 2000) / 198000, 1 / 2.35) * 1000);
+  const setSpendFromPosition = (position: number) => setAnnualSpend(Math.round((2000 + 198000 * Math.pow(position / 1000, 2.35)) / 1000) * 1000);
 
   return (
     <main>
       <nav className="topbar" aria-label="主导航">
         <a className="brand" href="#top"><span>W</span> 财富公式</a>
-        <div className="nav-links"><a href="#knowledge">知识地图</a><a href="#game">人生模拟</a><a href="#sources">依据</a></div>
+        <div className="nav-links"><a href="#calculator">财富计算器</a><a href="#knowledge">知识地图</a><a href="#sources">依据</a></div>
         <div className="currency-toggle" aria-label="计价单位"><button className={currency === "CNY" ? "active" : ""} onClick={() => setCurrency("CNY")}>¥</button><button className={currency === "USD" ? "active" : ""} onClick={() => setCurrency("USD")}>$</button></div>
       </nav>
 
@@ -197,33 +256,101 @@ export default function Home() {
         <div className="hero-copy">
           <p className="eyebrow">一个公式 · 读懂一生投资</p>
           <h1>大道至简，<br />财富有迹可循。</h1>
-          <p className="lede">拖动五个数字，看时间、储蓄与回报如何共同塑造未来。每一个变量，都是一门关于选择的学问。</p>
-          <a className="text-link" href="#knowledge">从公式走进知识 <span>↘</span></a>
+          <p className="lede">改变时间、现金流与资产配置，看每一个人生选择如何共同塑造未来。公式给出结果，也把结果背后的规则讲清楚。</p>
+          <a className="text-link" href="#calculator">开始计算 <span>↘</span></a>
         </div>
-        <div className="hero-aside" aria-hidden="true"><span>时间</span><i>×</i><span>现金流</span><i>×</i><span>回报</span></div>
+        <div className="hero-aside" aria-hidden="true"><span>时间</span><i>×</i><span>现金流</span><i>×</i><span>配置</span></div>
       </section>
 
-      <section className="calculator-shell" aria-labelledby="calculator-title">
+      <section className="calculator-shell" id="calculator" aria-labelledby="calculator-title">
         <div className="calculator-controls">
-          <div className="section-kicker"><span>01</span><p>财富计算器</p></div>
+          <div className="section-kicker"><span>01</span><p>一体化财富计算器</p></div>
           <h2 id="calculator-title">把未来，放进今天的公式</h2>
-          <SliderField label="投资年限" value={years} min={1} max={50} step={1} suffix="年" onChange={setYears} onFocus={() => setFocus("years")} />
+
+          <SliderField label="投资年限" value={years} min={1} max={60} step={1} suffix="年" disabled={ageLock} onChange={(value) => { setYears(value); setFocus("years"); }} onFocus={() => setFocus("years")} />
+          <details className="config-details">
+            <summary><span>用年龄锁定年限</span><b>{ageLock ? `${currentAge} → ${endAge} 岁` : "可选"}</b></summary>
+            <div className="age-config">
+              <label>现在年龄<input type="number" min="18" max="79" value={currentAge} onChange={(event) => updateAges(Number(event.target.value), endAge)} /></label>
+              <label>目标年龄<input type="number" min="19" max="90" value={endAge} onChange={(event) => updateAges(currentAge, Number(event.target.value))} /></label>
+              <button className={ageLock ? "selected" : ""} onClick={toggleAgeLock}>{ageLock ? "已锁定年限" : "锁定为年龄差"}</button>
+            </div>
+          </details>
+
           <SliderField label="起投资金" value={initial} min={0} max={1000000} step={10000} suffix={currency === "CNY" ? "元" : "美元"} onChange={setInitial} onFocus={() => setFocus("initial")} />
-          <div className="slider-field" onFocus={() => setFocus("frequency")} onPointerDown={() => setFocus("frequency")}>
-            <div className="slider-head"><label>定投频率</label><strong>{freq.label}</strong></div>
-            <input className="range" aria-label="定投频率" type="range" min={0} max={3} step={1} value={frequencyIndex} style={{ "--range-progress": `${(frequencyIndex / 3) * 100}%` } as React.CSSProperties} onChange={(e) => setFrequencyIndex(Number(e.target.value))} />
-            <div className="frequency-labels">{frequencies.map((item, index) => <span className={index === frequencyIndex ? "active" : ""} key={item.label}>{item.label}</span>)}</div>
-          </div>
-          <SliderField label={`每${freq.short}定投`} value={contribution} min={0} max={50000} step={500} suffix={currency === "CNY" ? "元" : "美元"} onChange={setContribution} onFocus={() => setFocus("contribution")} />
-          <div onFocus={() => setFocus("return")} onPointerDown={() => setFocus("return")}>
-            <SliderField label="预期年化收益" value={annualReturn} min={0} max={15} step={0.5} suffix="%" onChange={setAnnualReturn} onFocus={() => setFocus("return")} />
-            <div className="presets" aria-label="收益率示意预设">{[{ n: "现金", v: 3 }, { n: "债券", v: 5 }, { n: "平衡", v: 8 }, { n: "宽基", v: 10 }, { n: "成长", v: 12 }].map((item) => <button key={item.n} className={annualReturn === item.v ? "active" : ""} onClick={() => { setAnnualReturn(item.v); setFocus("return"); }}>{item.n} {item.v}%</button>)}</div>
-          </div>
-          <details className="advanced"><summary>更真实一点 <span>通胀与费用</span></summary><div className="advanced-grid"><label>通胀率 <input type="number" min="0" max="10" step="0.1" value={inflation} onChange={(e) => setInflation(Number(e.target.value))} />%</label><label>年费率 <input type="number" min="0" max="5" step="0.1" value={fee} onChange={(e) => setFee(Number(e.target.value))} />%</label></div></details>
+
+          <fieldset className="choice-fieldset">
+            <legend>投入方式</legend>
+            <div className="choice-row">
+              <button className={investmentMode === "auto" ? "selected" : ""} onClick={() => setInvestmentMode("auto")}>自动定投</button>
+              <button className={investmentMode === "manual" ? "selected" : ""} onClick={() => setInvestmentMode("manual")}>看行情投资</button>
+              <details className="inline-help"><summary aria-label="查看看行情投资的风险说明">?</summary><p>等待行情、追涨杀跌和现金闲置都可能让实际结果偏离计划。模型按每年可投资金额的 82% 实际入场，示意择时带来的不稳定与现金拖累。</p></details>
+              <button className={investmentMode === "lump" ? "selected" : ""} onClick={() => setInvestmentMode("lump")}>一次性投入</button>
+            </div>
+            <p className="mode-note">{investmentMode === "auto" ? "按固定周期投入，使用标准期末定投模型。" : investmentMode === "manual" ? "模型按年度不规则投入，并计入等待行情造成的现金拖累。" : "只让起投资金复利增长，不再追加本金。"}</p>
+          </fieldset>
+
+          {investmentMode === "auto" && <details className="config-details" open>
+            <summary><span>定投频率与金额</span><b>{freq.label} · {formatMoney(contribution, currency)}</b></summary>
+            <div className="details-body">
+              <div className="slider-field" onFocus={() => setFocus("frequency")} onPointerDown={() => setFocus("frequency")}>
+                <div className="slider-head"><label>定投频率</label><strong>{freq.label}</strong></div>
+                <input className="range" aria-label="定投频率" type="range" min={0} max={3} step={1} value={frequencyIndex} style={{ "--range-progress": `${frequencyIndex / 3 * 100}%` } as React.CSSProperties} onChange={(event) => setFrequencyIndex(Number(event.target.value))} />
+                <div className="frequency-labels">{frequencies.map((item, index) => <span className={index === frequencyIndex ? "active" : ""} key={item.label}>{item.label}</span>)}</div>
+              </div>
+              <SliderField label={`每${freq.short}定投`} value={contribution} min={0} max={50000} step={500} suffix={currency === "CNY" ? "元" : "美元"} onChange={setContribution} onFocus={() => setFocus("contribution")} />
+              <details className="nested-details">
+                <summary>用月收入与储蓄率计算</summary>
+                <SliderField label="月收入" value={monthlyIncome} min={2000} max={100000} step={1000} suffix={currency === "CNY" ? "元" : "美元"} onChange={setMonthlyIncome} onFocus={() => setFocus("contribution")} />
+                <SliderField label="基础储蓄率" value={savingsRate} min={5} max={80} step={1} suffix="%" onChange={setSavingsRate} onFocus={() => setFocus("contribution")} />
+                <button className="apply-income" onClick={() => setContribution(Math.round((monthlyIncome * 12 * savingsRate / 100 / freq.periods) / 100) * 100)}>采用建议：每{freq.short} {formatMoney(monthlyIncome * 12 * savingsRate / 100 / freq.periods, currency)}</button>
+              </details>
+            </div>
+          </details>}
+
+          {investmentMode === "manual" && <details className="config-details" open>
+            <summary><span>可投入现金流</span><b>每年约 {formatMoney(manualAnnual, currency)}</b></summary>
+            <div className="details-body">
+              <SliderField label="月收入" value={monthlyIncome} min={2000} max={100000} step={1000} suffix={currency === "CNY" ? "元" : "美元"} onChange={setMonthlyIncome} onFocus={() => setFocus("contribution")} />
+              <SliderField label="基础储蓄率" value={savingsRate} min={5} max={80} step={1} suffix="%" onChange={setSavingsRate} onFocus={() => setFocus("contribution")} />
+            </div>
+          </details>}
+
+          <details className="config-details allocation-config" open>
+            <summary><span>资产配置决定预期回报</span><b>{annualReturn.toFixed(1)}% / 年</b></summary>
+            <div className="details-body">
+              <div className="preset-grid">{(Object.keys(allocationPresets) as PresetKey[]).map((key) => <button key={key} className={preset === key ? "selected" : ""} onClick={() => applyPreset(key)}><strong>{allocationPresets[key].label}</strong><span>{allocationPresets[key].note}</span></button>)}</div>
+              <div className="derived-return">
+                <div><span>组合预期年化</span><strong>{annualReturn.toFixed(1)}%</strong></div>
+                <input className="range" aria-label="由资产配置计算的预期年化收益" aria-readonly="true" type="range" min="0" max="15" step="0.1" value={annualReturn} style={{ "--range-progress": `${annualReturn / 15 * 100}%` } as React.CSSProperties} readOnly />
+                <p>该数值由下方资产权重自动计算，不能单独许愿调整。</p>
+              </div>
+              <div className="allocation-sliders">{assetClasses.map((asset, index) => <div className="allocation-row" key={asset.name}>
+                <div><span className="asset-dot" style={{ background: asset.color }}></span><strong>{asset.name}</strong><em>{asset.example}</em></div>
+                <input className="range" aria-label={`${asset.name}配置比例`} type="range" min="0" max="100" step="5" value={weights[index]} style={{ "--range-progress": `${weights[index]}%` } as React.CSSProperties} onChange={(event) => updateWeight(index, Number(event.target.value))} />
+                <b>{weights[index]}%</b>
+              </div>)}</div>
+              <p className="assumption-note">教育性假设：现金 3%/1% 波动、债券 5%/6%、宽基 10%/18%、成长 12%/25%、个股 10%/45%。个股另含年度永久损失风险。</p>
+            </div>
+          </details>
+
+          <details className="config-details">
+            <summary><span>风险缓冲与市场行为</span><b>风险 {riskLabel}</b></summary>
+            <div className="details-body">
+              <SliderField label="应急金" value={emergency} min={0} max={24} step={1} suffix="个月" onChange={setEmergency} onFocus={() => setFocus("initial")} />
+              <fieldset className="mini-choice"><legend>市场突然下跌 25% 时</legend><div className="choice-row"><button className={crash === "hold" ? "selected" : ""} onClick={() => setCrash("hold")}>继续持有</button><button className={crash === "buy" ? "selected" : ""} onClick={() => setCrash("buy")}>继续并加投</button><button className={crash === "sell" ? "selected" : ""} onClick={() => setCrash("sell")}>卖出观望</button></div></fieldset>
+              <div className="risk-dial" style={{ "--risk-angle": `${-90 + riskScore * 1.8}deg` } as React.CSSProperties}><div className="dial-face"><i></i></div><div><span>综合风险指数</span><strong>{riskScore} · {riskLabel}</strong><p>配置波动、个股集中、择时行为会提高风险；应急金能降低被迫卖出的概率。</p></div></div>
+            </div>
+          </details>
+
+          <details className="config-details">
+            <summary><span>通胀与费用</span><b>{inflation}% / {fee}%</b></summary>
+            <div className="advanced-grid"><label>通胀率 <input type="number" min="0" max="10" step="0.1" value={inflation} onChange={(event) => setInflation(Number(event.target.value))} />%</label><label>年费率 <input type="number" min="0" max="5" step="0.1" value={fee} onChange={(event) => setFee(Number(event.target.value))} />%</label></div>
+          </details>
         </div>
 
         <div className="calculator-result" aria-live="polite">
-          <div className="result-top"><p>{years} 年后的预计财富</p><span>名义金额</span></div>
+          <div className="result-top"><p>{years} 年后的预计财富</p><span>{investmentMode === "auto" ? "自动定投" : investmentMode === "manual" ? "不规则投入" : "一次投入"}</span></div>
           <div className="big-number">{formatMoney(result, currency, true)}</div>
           <div className="result-metrics"><div><span>累计投入</span><strong>{formatMoney(principal, currency, true)}</strong></div><div><span>复利增长</span><strong>{formatMoney(growth, currency, true)}</strong></div><div><span>按今天购买力</span><strong>{formatMoney(realValue, currency, true)}</strong></div></div>
           <div className="wealth-chart" role="img" aria-label={`财富从第 1 年增长到第 ${years} 年，绿色为投入，金色为复利收益`}>
@@ -231,52 +358,42 @@ export default function Home() {
             <div className="bars">{chart.map((bar) => <div className="bar-wrap" key={bar.year} title={`第 ${bar.year} 年：${formatMoney(bar.value, currency)}`}><div className="bar" style={{ height: `${bar.height}%` }}><div className="bar-paid" style={{ height: `${bar.paidShare}%` }}></div></div><span>{bar.year}</span></div>)}</div>
           </div>
           <div className="legend"><span><i className="paid-dot"></i>本金投入</span><span><i className="growth-dot"></i>复利增长</span><em>年份 →</em></div>
-          <div className="formula"><span>通用期末定投公式</span><code>FV = P₀(1+i)ⁿ + A · ((1+i)ⁿ−1) / i</code><p>书中年度简化式：Y × 10 × (1.1<sup>N+1</sup> − 1)。两者投入时点假设不同，这里按每期末投入计算。</p></div>
-          <aside className="trigger-card"><div><span>{activeLesson.index}</span><strong>{activeLesson.title}</strong></div><p>{activeLesson.body}</p><a href={activeLesson.link}>继续拆解这个变量 →</a></aside>
-        </div>
-      </section>
 
-      <section className="freedom" aria-labelledby="freedom-title">
-        <div><p className="eyebrow">4% 法则 · 目标不是一个模糊愿望</p><h2 id="freedom-title">你的自由数字，<br />约等于年支出的 25 倍。</h2><p>输入今天一年的必要支出。目标会随通胀增长，并与当前这套投资计划逐年比较。</p></div>
-        <div className="freedom-card">
-          <label>当前年支出 <span><input type="number" min="0" step="1000" value={annualSpend} onChange={(e) => setAnnualSpend(Math.max(0, Number(e.target.value)))} /> {currency === "CNY" ? "元" : "美元"}</span></label>
-          <div className="freedom-numbers"><div><span>{years} 年后的目标资产</span><strong>{formatMoney(fireTarget, currency, true)}</strong></div><div><span>按当前计划预计</span><strong>{fireYear ? `${fireYear} 年后` : "超过 60 年"}</strong></div></div>
-          <div className="progress"><i style={{ width: `${Math.min(100, (result / Math.max(fireTarget, 1)) * 100)}%` }}></i></div><p>当前终值约完成目标的 {Math.min(999, Math.round((result / Math.max(fireTarget, 1)) * 100))}%</p>
+          <section className="freedom-inline" aria-labelledby="freedom-title">
+            <div className="spend-control" onFocus={() => setFocus("freedom")} onPointerDown={() => setFocus("freedom")}>
+              <p className="panel-label">4% 法则 · 当前年支出</p>
+              <div className="spend-value"><input aria-label="当前年支出精确数值" type="number" min="2000" max="200000" step="1000" value={annualSpend} onChange={(event) => setAnnualSpend(Math.min(200000, Math.max(2000, Number(event.target.value))))} /><span>{currency === "CNY" ? "元" : "美元"}</span></div>
+              <input className="range spend-range" aria-label="非线性当前年支出" type="range" min="0" max="1000" step="1" value={spendPosition} style={{ "--range-progress": `${spendPosition / 10}%` } as React.CSSProperties} onChange={(event) => setSpendFromPosition(Number(event.target.value))} />
+              <div className="range-scale"><span>2,000</span><span>高支出区间变化更快</span><span>200,000</span></div>
+            </div>
+            <div className="freedom-progress">
+              <div><p id="freedom-title">自由目标</p><strong>{formatMoney(fireTarget, currency, true)}</strong></div>
+              <div className="progress-track"><i style={{ width: `${progress}%` }}></i></div>
+              <p>当前计划完成 {Math.round(progress)}% · {fireYear ? `预计 ${fireYear} 年后达到` : "70 年内尚未达到"}</p>
+            </div>
+          </section>
+
+          <aside className="trigger-card"><span>背后的规则和建议</span><strong>{activeLesson.title}</strong><p>{activeLesson.body}</p><a href={activeLesson.link}>继续拆解这个变量 →</a></aside>
+
+          <details className="formula">
+            <summary>查看本情境使用的计算公式</summary>
+            <div>{investmentMode === "auto" ? <><code>FV = P₀(1+i)ⁿ + A · ((1+i)ⁿ−1) / i</code><p>标准期末定投：每期投入发生在期末；收益率为零时，直接使用本金加累计投入。</p></> : investmentMode === "manual" ? <><code>Wₜ₊₁ = Wₜ(1+r) + 0.82 × 年度可投资现金</code><p>看行情投资没有固定时点，因此用逐年递推，并以 18% 现金拖累示意等待、漏投与情绪操作。</p></> : <><code>FV = P₀(1+r)ᴺ</code><p>一次性投入只计算起投资金的复利，不包含后续现金流。</p></>}<p>书中年度简化式与这里的投入时点假设不同，不应替代不同频率下的精确模型。</p></div>
+          </details>
+
+          <details className="simulation-card" open>
+            <summary><span>人生路径压力测试</span><b>1,000 路 · 可复现</b></summary>
+            <div className="sim-head"><p>同一组选择与种子会得到相同结果</p><button onClick={() => setSeed((current) => current + 101)}>换一组市场路径 ↻</button></div>
+            <div className="sim-hero"><p>{years} 年后财富中位数</p><strong>{formatMoney(simulation.median, currency, true)}</strong></div>
+            <div className="range-result"><div className="range-line"><b></b></div><div><span>谨慎情境<strong>{formatMoney(simulation.low, currency, true)}</strong></span><span>乐观情境<strong>{formatMoney(simulation.high, currency, true)}</strong></span></div></div>
+            <div className="sim-stats"><div><strong>{simulation.success.toFixed(0)}%</strong><span>达到自由目标</span></div><div><strong>{simulation.drawdown.toFixed(0)}%</strong><span>典型最大回撤</span></div><div><strong>{riskScore}</strong><span>综合风险指数</span></div></div>
+            <p className="simulation-note">这是教育性概率模型，不是收益预测。配置、投入纪律、应急金与下跌时的行为都会影响结果。</p>
+          </details>
         </div>
       </section>
 
       <section className="knowledge" id="knowledge" aria-labelledby="knowledge-title">
-        <div className="knowledge-intro"><div className="section-kicker"><span>02</span><p>公式里的六门课</p></div><h2 id="knowledge-title">一个结果，<br />六层选择。</h2><p>公式没有告诉你该买什么，却能帮你问对问题。点开每一层，看数字如何连接行为、风险和自由。</p></div>
-        <div className="knowledge-list">{knowledge.map((item) => <article id={item.id} key={item.id}><div className="knowledge-no">{item.no}</div><div><div className="knowledge-meta"><span>{item.title}</span><em>{item.tag}</em></div><h3>{item.headline}</h3><p>{item.text}</p><small>参考《财富捷径》：{item.source}</small></div></article>)}</div>
-      </section>
-
-      <section className="game" id="game" aria-labelledby="game-title">
-        <div className="game-heading"><div className="section-kicker light"><span>03</span><p>人生投资模拟</p></div><h2 id="game-title">如果人生可以<br />先走一遍。</h2><p>没有唯一正确答案。做五个选择，再看 1,000 种可能的市场路径如何回应你。</p></div>
-        <div className="game-panel">
-          <div className="profile-grid">
-            <label>现在年龄<input type="number" min="18" max="69" value={profile.age} onChange={(e) => updateAge(Number(e.target.value))} /></label>
-            <label>终点年龄<select value={profile.endAge} onChange={(e) => updateProfile("endAge", Number(e.target.value))}><option value="60">60 岁</option><option value="65">65 岁</option><option value="70">70 岁</option></select></label>
-            <label>现有资产<input type="number" min="0" step="10000" value={profile.assets} onChange={(e) => updateProfile("assets", Number(e.target.value))} /></label>
-            <label>月收入<input type="number" min="0" step="1000" value={profile.monthlyIncome} onChange={(e) => updateProfile("monthlyIncome", Number(e.target.value))} /></label>
-            <label>基础储蓄率<input type="number" min="5" max="80" value={profile.savings} onChange={(e) => updateProfile("savings", Number(e.target.value))} /><span>%</span></label>
-            <label>应急金<input type="number" min="0" max="24" value={profile.emergency} onChange={(e) => updateProfile("emergency", Number(e.target.value))} /><span>个月</span></label>
-          </div>
-          <div className="decision-list">
-            <fieldset><legend><b>01</b> 收入到账后，你会？</legend><button className={choices.saving === "steady" ? "selected" : ""} onClick={() => setChoices({ ...choices, saving: "steady" })}>按计划储蓄</button><button className={choices.saving === "stretch" ? "selected" : ""} onClick={() => setChoices({ ...choices, saving: "stretch" })}>再多存 10%</button></fieldset>
-            <fieldset><legend><b>02</b> 怎样执行投资？</legend><button className={choices.auto === "auto" ? "selected" : ""} onClick={() => setChoices({ ...choices, auto: "auto" })}>自动定投</button><button className={choices.auto === "manual" ? "selected" : ""} onClick={() => setChoices({ ...choices, auto: "manual" })}>看行情再投</button></fieldset>
-            <fieldset><legend><b>03</b> 选择资产配置</legend><div className="allocation-options">{(Object.keys(allocations) as AllocationKey[]).map((key) => <button key={key} className={choices.allocation === key ? "selected" : ""} onClick={() => setChoices({ ...choices, allocation: key })}><strong>{allocations[key].label}</strong><span>{allocations[key].note}</span></button>)}</div></fieldset>
-            <fieldset><legend><b>04</b> 市场突然下跌 25%</legend><button className={choices.crash === "hold" ? "selected" : ""} onClick={() => setChoices({ ...choices, crash: "hold" })}>继续持有</button><button className={choices.crash === "buy" ? "selected" : ""} onClick={() => setChoices({ ...choices, crash: "buy" })}>保持定投并加一点</button><button className={choices.crash === "sell" ? "selected" : ""} onClick={() => setChoices({ ...choices, crash: "sell" })}>先卖出观望</button></fieldset>
-            <fieldset><legend><b>05</b> 加薪以后，你会？</legend><button className={choices.lifestyle === "bank" ? "selected" : ""} onClick={() => setChoices({ ...choices, lifestyle: "bank" })}>存下一半加薪</button><button className={choices.lifestyle === "spend" ? "selected" : ""} onClick={() => setChoices({ ...choices, lifestyle: "spend" })}>同步升级生活</button></fieldset>
-          </div>
-          <div className="simulation-result" aria-live="polite">
-            <div className="sim-head"><span>1,000 条人生路径 · 种子 {seed}</span><button onClick={() => setSeed((current) => current + 101)}>再模拟一次 ↻</button></div>
-            <div className="sim-hero"><p>{profile.endAge} 岁时的财富中位数</p><strong>{formatMoney(simulation.median, currency, true)}</strong><span>以当前计价单位模拟，不进行汇率换算</span></div>
-            <div className="range-result"><div className="range-line"><i></i><b style={{ left: "50%" }}></b></div><div><span>谨慎情境<br /><strong>{formatMoney(simulation.low, currency, true)}</strong></span><span>乐观情境<br /><strong>{formatMoney(simulation.high, currency, true)}</strong></span></div></div>
-            <div className="sim-stats"><div><strong>{simulation.success.toFixed(0)}%</strong><span>达到 25× 支出目标</span></div><div><strong>{simulation.drawdown.toFixed(0)}%</strong><span>典型最大回撤</span></div><div><strong>{Math.round(simulation.savingRate * 100)}%</strong><span>选择后的储蓄率</span></div></div>
-            <div className="drivers"><p>对结果影响最大的三个决定</p><ol><li><b>储蓄率</b><span>{choices.saving === "stretch" ? "你主动扩大了进入公式的现金流。" : "稳定储蓄让计划具备可持续性。"}</span></li><li><b>资产配置</b><span>{allocations[choices.allocation].note}，它同时改变回报与回撤。</span></li><li><b>下跌时的行为</b><span>{choices.crash === "sell" ? "卖出观望可能把短期波动变成永久损失。" : choices.crash === "buy" ? "保持计划并加投，让低价成为积累份额的窗口。" : "不打断计划，避免情绪替你做决定。"}</span></li></ol></div>
-            <details className="rules"><summary>查看模拟规则与假设</summary><p>年化收益/波动假设：现金 3%/1%、债券 5%/6%、宽基 10%/18%、科技 12%/25%、单股 10%/45%。单股每年另有 3% 的永久损失事件。收入与目标支出按 3% 增长；结果为教育性随机模型，不是市场预测。</p></details>
-          </div>
-        </div>
+        <div className="knowledge-intro"><div className="section-kicker"><span>02</span><p>公式里的六门课</p></div><h2 id="knowledge-title">一个结果，<br />六层选择。</h2><p>公式没有告诉你该买什么，却能帮你问对问题。每一层都连接行为、风险和自由。</p></div>
+        <div className="knowledge-list">{knowledge.map((item) => <article id={item.id} key={item.id}><div className="knowledge-no">{item.no}</div><div><div className="knowledge-meta"><span>{item.title}</span><em>{item.tag}</em></div><h3>{item.headline}</h3><p>{item.text}</p><details><summary>查看对应章节</summary><p>参考《财富捷径》：{item.source}</p></details></div></article>)}</div>
       </section>
 
       <section className="closing"><p className="eyebrow">最重要的公式，不写在纸上</p><h2>懂得够多之后，<br />依然选择简单。</h2><p>留好应急金，提高储蓄率，广泛分散，持续投入，给时间以时间。</p><a href="#top">回到财富计算器 ↑</a></section>
