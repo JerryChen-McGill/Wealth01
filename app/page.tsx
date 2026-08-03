@@ -240,7 +240,10 @@ export default function Home() {
   const axisDivisor = chartMax >= 100000000 ? 100000000 : chartMax >= 10000 ? 10000 : 1;
   const axisUnit = chartMax >= 100000000 ? "亿元" : chartMax >= 10000 ? (currency === "CNY" ? "万元" : "万美元") : (currency === "CNY" ? "元" : "美元");
   const formatAxis = (value: number) => (value / axisDivisor).toLocaleString("zh-CN", { maximumFractionDigits: 1 });
-  const milestonePosition = fireYear && fireYear <= years ? Math.max(12, Math.min(88, fireYear / years * 100)) : 76;
+  const reachesTargetInHorizon = fireYear !== null && fireYear <= years;
+  const forecastPosition = reachesTargetInHorizon ? 100 : Math.min(100, Math.max(0, result / Math.max(fireTarget, 1) * 100));
+  const targetPosition = reachesTargetInHorizon ? fireYear / years * 100 : 100;
+  const fillPosition = reachesTargetInHorizon ? 100 : forecastPosition;
   const goalDelta = result - fireTarget;
   const targetLinePosition = Math.min(92, fireTarget / chartMax * 100);
 
@@ -368,21 +371,20 @@ export default function Home() {
           <div className="viz-overview">
             <section className="freedom-card viz-card" aria-labelledby="freedom-title">
               <div className="viz-card-head">
-                <div><span className="viz-kicker">目标进度</span><h3 id="freedom-title">财富自由进度</h3></div>
+                <h3 id="freedom-title">财富自由进度</h3>
                 <span className="progress-badge">完成 {Math.round(progress)}%</span>
               </div>
-              <div className="freedom-rail" style={{ "--milestone-position": `${milestonePosition}%` } as React.CSSProperties}>
+              <div className="freedom-rail" style={{ "--forecast-position": `${forecastPosition}%`, "--target-position": `${targetPosition}%`, "--fill-position": `${fillPosition}%` } as React.CSSProperties}>
                 <div className="rail-track"><i></i></div>
                 <div className="rail-node rail-start"><b></b><span>现在</span></div>
-                <div className="rail-node rail-milestone"><b></b><span>{fireYear && fireYear <= years ? `${fireYear} 年达到自由目标` : "自由目标"}<strong>{formatMoney(fireTarget, currency, true)}</strong></span></div>
-                <div className="rail-node rail-end"><b></b><span>{years} 年预计财富<strong>{formatMoney(result, currency, true)}</strong></span></div>
-                <p className={`goal-delta${goalDelta < 0 ? " is-short" : ""}`}>{goalDelta >= 0 ? "超出目标" : "距离目标"} <strong>{formatMoney(Math.abs(goalDelta), currency, true)}</strong></p>
+                <div className={`rail-node rail-forecast${forecastPosition > 72 ? " align-right" : forecastPosition < 28 ? " align-left" : ""}`}><b></b><span>{years} 年预计财富<strong>{formatMoney(result, currency, true)}</strong></span></div>
+                <div className={`rail-node rail-target${targetPosition > 72 ? " align-right" : targetPosition < 28 ? " align-left" : ""}`}><b></b><span>{reachesTargetInHorizon ? `${fireYear} 年达到自由目标` : "自由目标"}<strong>{formatMoney(fireTarget, currency, true)}</strong></span></div>
               </div>
-              <div className="freedom-foot"><span>按今天购买力 <b>{formatMoney(realValue, currency, true)}</b></span><span>{fireYear ? `预计第 ${fireYear} 年达成` : "当前路径 70 年内尚未达成"}</span></div>
+              <div className="freedom-foot"><span>按今天购买力 <b>{formatMoney(realValue, currency, true)}</b></span><span>{goalDelta >= 0 ? "超出目标" : "距离目标"} <b>{formatMoney(Math.abs(goalDelta), currency, true)}</b></span><span>{fireYear ? `预计第 ${fireYear} 年达成` : "当前路径 70 年内尚未达成"}</span></div>
             </section>
 
             <section className="risk-card viz-card" aria-labelledby="risk-title">
-              <div className="risk-title"><span className="viz-kicker">风险概览</span><h3 id="risk-title">综合风险指数</h3></div>
+              <div className="risk-title"><h3 id="risk-title">综合风险指数</h3></div>
               <div className="risk-gauge" style={{ "--risk-angle": `${-90 + riskScore * 1.8}deg` } as React.CSSProperties} aria-hidden="true"><div className="gauge-arc"></div><i></i><b></b></div>
               <strong className="risk-score">{riskScore}</strong>
               <span className="risk-pill">{riskLabel}</span>
@@ -392,7 +394,7 @@ export default function Home() {
 
           <section className="wealth-card viz-card" aria-labelledby="wealth-path-title">
             <div className="wealth-card-head">
-              <div><span className="viz-kicker">资产增长</span><h3 id="wealth-path-title">财富增长路径 <small>单位：{axisUnit}</small></h3></div>
+              <div><h3 id="wealth-path-title">财富增长路径 <small>单位：{axisUnit}</small></h3></div>
               <div className="wealth-legend"><span><i className="growth-dot"></i>复利增长 <b>{formatMoney(growth, currency, true)}</b></span><span><i className="paid-dot"></i>本金投入 <b>{formatMoney(principal, currency, true)}</b></span></div>
             </div>
             <div className="wealth-chart" role="img" aria-label={`财富从第 1 年增长到第 ${years} 年，绿色为投入，金色为复利收益`}>
@@ -418,7 +420,7 @@ export default function Home() {
           </details>
 
           <details className="simulation-card" open>
-            <summary><span>人生路径压力测试</span><b>1,000 路 · 可复现</b></summary>
+            <summary><span>人生路径压力测试</span><b>1,000 路 · 可复现</b><i className="summary-chevron" aria-hidden="true"></i></summary>
             <div className="sim-head"><p>同一组选择与种子会得到相同结果</p><button onClick={() => setSeed((current) => current + 101)}>换一组市场路径 ↻</button></div>
             <div className="sim-hero"><p>{years} 年后财富中位数</p><strong>{formatMoney(simulation.median, currency, true)}</strong></div>
             <div className="range-result"><div className="range-line"><b></b></div><div><span>谨慎情境<strong>{formatMoney(simulation.low, currency, true)}</strong></span><span>乐观情境<strong>{formatMoney(simulation.high, currency, true)}</strong></span></div></div>
