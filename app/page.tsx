@@ -186,14 +186,14 @@ export default function Home() {
   const chart = useMemo(() => {
     const count = Math.min(years, 12);
     const points = Array.from({ length: count }, (_, index) => Math.max(1, Math.round(((index + 1) / count) * years)));
-    const rows = [...new Set(points)].map((year) => {
+    const milestone = fireYear && fireYear <= years ? [fireYear] : [];
+    const rows = [...new Set([...points, ...milestone])].sort((a, b) => a - b).map((year) => {
       const value = projectWealth(investmentMode, initial, contribution, year, freq.periods, netRate, manualAnnual);
       const paid = investmentMode === "auto" ? initial + contribution * year * freq.periods : investmentMode === "manual" ? initial + manualAnnual * 0.82 * year : initial;
       return { year, value, paid };
     });
-    const max = Math.max(...rows.map((row) => row.value), 1);
-    return rows.map((row) => ({ ...row, height: Math.max(5, row.value / max * 100), paidShare: Math.min(100, Math.max(0, row.paid / Math.max(row.value, 1) * 100)) }));
-  }, [years, investmentMode, initial, contribution, freq.periods, netRate, manualAnnual]);
+    return rows;
+  }, [years, investmentMode, initial, contribution, freq.periods, netRate, manualAnnual, fireYear]);
 
   const simulation = useMemo(() => runSimulation(seed, { years, initial, annualContribution, mode: investmentMode, weights, annualSpend, inflation, emergency, crash }), [seed, years, initial, annualContribution, investmentMode, weights, annualSpend, inflation, emergency, crash]);
 
@@ -236,10 +236,13 @@ export default function Home() {
 
   const spendPosition = Math.round(Math.pow((annualSpend - 2000) / 198000, 1 / 2.35) * 1000);
   const setSpendFromPosition = (position: number) => setAnnualSpend(Math.round((2000 + 198000 * Math.pow(position / 1000, 2.35)) / 1000) * 1000);
-  const chartMax = Math.max(...chart.map((point) => point.value), 1);
+  const chartMax = Math.max(...chart.map((point) => point.value), fireTarget * 1.08, 1);
   const axisDivisor = chartMax >= 100000000 ? 100000000 : chartMax >= 10000 ? 10000 : 1;
   const axisUnit = chartMax >= 100000000 ? "亿元" : chartMax >= 10000 ? (currency === "CNY" ? "万元" : "万美元") : (currency === "CNY" ? "元" : "美元");
   const formatAxis = (value: number) => (value / axisDivisor).toLocaleString("zh-CN", { maximumFractionDigits: 1 });
+  const milestonePosition = fireYear && fireYear <= years ? Math.max(12, Math.min(88, fireYear / years * 100)) : 76;
+  const goalDelta = result - fireTarget;
+  const targetLinePosition = Math.min(92, fireTarget / chartMax * 100);
 
   return (
     <main>
@@ -362,31 +365,51 @@ export default function Home() {
         </div>
 
         <div className="calculator-result" aria-live="polite">
-          <section className="priority-dashboard" aria-label="财富与自由目标看板">
-            <div><span>{years} 年后的预计财富</span><strong>{formatMoney(result, currency, true)}</strong><small>{investmentMode === "auto" ? "自动定投" : investmentMode === "manual" ? "不规则投入" : "一次投入"}</small></div>
-            <div><span>自由目标</span><strong>{formatMoney(fireTarget, currency, true)}</strong><small>当前年支出 × 25，随通胀调整</small></div>
-          </section>
-          <div className="freedom-progress dashboard-progress">
-            <div className="progress-track"><i style={{ width: `${progress}%` }}></i></div>
-            <p>当前计划完成 {Math.round(progress)}% · {fireYear ? `预计 ${fireYear} 年后达到` : "70 年内尚未达到"}</p>
-          </div>
-          <div className="result-metrics"><div><span>累计投入</span><strong>{formatMoney(principal, currency, true)}</strong></div><div><span>复利增长</span><strong>{formatMoney(growth, currency, true)}</strong></div><div><span>按今天购买力</span><strong>{formatMoney(realValue, currency, true)}</strong></div></div>
-          <div className="wealth-chart" role="img" aria-label={`财富从第 1 年增长到第 ${years} 年，绿色为投入，金色为复利收益`}>
-            <div className="chart-grid"><i></i><i></i><i></i></div>
-            <div className="y-axis"><b>单位：{axisUnit}</b><span>{formatAxis(chartMax)}</span><span>{formatAxis(chartMax / 2)}</span><span>0</span></div>
-            <div className="bars">{chart.map((bar) => {
-              const barGrowth = Math.max(0, bar.value - bar.paid);
-              const paidPercent = bar.value > 0 ? bar.paid / bar.value * 100 : 100;
-              return <div className="bar-wrap" key={bar.year} tabIndex={0} aria-label={`第 ${bar.year} 年，总额 ${formatMoney(bar.value, currency)}，本金 ${formatMoney(bar.paid, currency)}，复利 ${formatMoney(barGrowth, currency)}`}>
-                <div className="bar-tooltip"><strong>第 {bar.year} 年</strong><span>本金 {formatMoney(bar.paid, currency)} · {paidPercent.toFixed(0)}%</span><span>复利 {formatMoney(barGrowth, currency)} · {(100 - paidPercent).toFixed(0)}%</span><span>总计 {formatMoney(bar.value, currency)}</span></div>
-                <div className="bar" style={{ height: `${bar.height}%` }}><div className="bar-paid" style={{ height: `${bar.paidShare}%` }}></div></div><span>{bar.year}</span>
-              </div>;
-            })}</div>
-          </div>
-          <div className="legend"><span><i className="paid-dot"></i>本金投入</span><span><i className="growth-dot"></i>复利增长</span><em>年份 →</em></div>
+          <div className="viz-overview">
+            <section className="freedom-card viz-card" aria-labelledby="freedom-title">
+              <div className="viz-card-head">
+                <div><span className="viz-kicker">目标进度</span><h3 id="freedom-title">财富自由进度</h3></div>
+                <span className="progress-badge">完成 {Math.round(progress)}%</span>
+              </div>
+              <div className="freedom-rail" style={{ "--milestone-position": `${milestonePosition}%` } as React.CSSProperties}>
+                <div className="rail-track"><i></i></div>
+                <div className="rail-node rail-start"><b></b><span>现在</span></div>
+                <div className="rail-node rail-milestone"><b></b><span>{fireYear && fireYear <= years ? `${fireYear} 年达到自由目标` : "自由目标"}<strong>{formatMoney(fireTarget, currency, true)}</strong></span></div>
+                <div className="rail-node rail-end"><b></b><span>{years} 年预计财富<strong>{formatMoney(result, currency, true)}</strong></span></div>
+                <p className={`goal-delta${goalDelta < 0 ? " is-short" : ""}`}>{goalDelta >= 0 ? "超出目标" : "距离目标"} <strong>{formatMoney(Math.abs(goalDelta), currency, true)}</strong></p>
+              </div>
+              <div className="freedom-foot"><span>按今天购买力 <b>{formatMoney(realValue, currency, true)}</b></span><span>{fireYear ? `预计第 ${fireYear} 年达成` : "当前路径 70 年内尚未达成"}</span></div>
+            </section>
 
-          <section className="risk-panel-dark" aria-label="综合风险指数">
-            <div className="risk-dial dark-dial" style={{ "--risk-angle": `${-90 + riskScore * 1.8}deg` } as React.CSSProperties}><div className="dial-face"><i></i></div><div><span>综合风险指数</span><strong>{riskScore} · {riskLabel}</strong><p>配置波动、个股集中、择时行为会提高风险；应急金能降低被迫卖出的概率。</p></div></div>
+            <section className="risk-card viz-card" aria-labelledby="risk-title">
+              <div className="risk-title"><span className="viz-kicker">风险概览</span><h3 id="risk-title">综合风险指数</h3></div>
+              <div className="risk-gauge" style={{ "--risk-angle": `${-90 + riskScore * 1.8}deg` } as React.CSSProperties} aria-hidden="true"><div className="gauge-arc"></div><i></i><b></b></div>
+              <strong className="risk-score">{riskScore}</strong>
+              <span className="risk-pill">{riskLabel}</span>
+              <p>已综合配置波动、集中度、投入行为与应急金。</p>
+            </section>
+          </div>
+
+          <section className="wealth-card viz-card" aria-labelledby="wealth-path-title">
+            <div className="wealth-card-head">
+              <div><span className="viz-kicker">资产增长</span><h3 id="wealth-path-title">财富增长路径 <small>单位：{axisUnit}</small></h3></div>
+              <div className="wealth-legend"><span><i className="growth-dot"></i>复利增长 <b>{formatMoney(growth, currency, true)}</b></span><span><i className="paid-dot"></i>本金投入 <b>{formatMoney(principal, currency, true)}</b></span></div>
+            </div>
+            <div className="wealth-chart" role="img" aria-label={`财富从第 1 年增长到第 ${years} 年，绿色为投入，金色为复利收益`}>
+              <div className="chart-grid"><i></i><i></i><i></i><i></i></div>
+              <div className="y-axis"><span>{formatAxis(chartMax)}</span><span>{formatAxis(chartMax * .67)}</span><span>{formatAxis(chartMax * .33)}</span><span>0</span></div>
+              <div className="target-line" style={{ bottom: `${targetLinePosition}%` }}><span>自由目标 {formatMoney(fireTarget, currency, true)}</span></div>
+              <div className="bars">{chart.map((bar) => {
+                const barGrowth = Math.max(0, bar.value - bar.paid);
+                const paidPercent = bar.value > 0 ? Math.min(100, bar.paid / bar.value * 100) : 100;
+                const isMilestone = fireYear === bar.year && fireYear <= years;
+                return <div className={`bar-wrap${isMilestone ? " is-milestone" : ""}`} key={bar.year} tabIndex={0} aria-label={`第 ${bar.year} 年，总额 ${formatMoney(bar.value, currency)}，本金 ${formatMoney(bar.paid, currency)}，复利 ${formatMoney(barGrowth, currency)}`}>
+                  <div className="bar-tooltip"><strong>第 {bar.year} 年</strong><span>本金 {formatMoney(bar.paid, currency)} · {paidPercent.toFixed(0)}%</span><span>复利 {formatMoney(barGrowth, currency)} · {(100 - paidPercent).toFixed(0)}%</span><span>总计 {formatMoney(bar.value, currency)}</span></div>
+                  <div className="bar" style={{ height: `${Math.max(4, bar.value / chartMax * 100)}%` }}><div className="bar-paid" style={{ height: `${paidPercent}%` }}></div></div><span>{bar.year}</span>
+                </div>;
+              })}</div>
+            </div>
+            <div className="chart-caption"><span>悬停或聚焦柱形查看明细</span><em>年份 →</em></div>
           </section>
 
           <details className="formula">
